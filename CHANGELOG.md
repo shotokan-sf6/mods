@@ -2,6 +2,9 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-03
+- README: Install step 0 links REFramework for SF6 on Nexus Mods (https://www.nexusmods.com/streetfighter6/mods/73).
+
 ## 2026-11-24 (later)
 - README: the analyzer is now `tools/shared_core_analyze.py`.
 

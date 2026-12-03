@@ -10,6 +10,7 @@ They run in [REFramework](https://github.com/praydog/REFramework) (Lua).
 | `autorun/batch_replays.lua` | Plays a queue of replays by replay ID, driven by `batch/batch_record.py` in the SHOTOKAN repo. Navigates CFN > Replays by screen name, one-frame key presses (rkaganda's scheme). |
 
 ## Install
+0. Install REFramework if you don't have it: [REFramework for SF6 (Nexus Mods)](https://www.nexusmods.com/streetfighter6/mods/73). Unzip it into the `Street Fighter 6` game folder and start the game once, so it creates the `reframework` folder.
 1. Copy the files in `autorun/` into `Street Fighter 6\reframework\autorun\`.
 2. Copy the `data/sf6_moves/` folder into `Street Fighter 6\reframework\data\`, so you have `reframework\data\sf6_moves\09_Cammy.json` and so on.
 3. Reload scripts in the REFramework menu (Insert).
