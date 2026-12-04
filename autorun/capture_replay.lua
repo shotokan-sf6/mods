@@ -5,8 +5,9 @@
 --
 -- Per frame, per player: action id/frame, HP, Drive, super, burnout, position/speed,
 --   hitstun/blockstun/hitstop, invulnerability, juggle, combo count/damage, raw input bits.
--- Per hit: every numeric field of the victim's damage_info (used to find the counter hit /
---   punish counter flag), attacker combo count/damage.
+-- Per hit: every numeric field of the victim's damage_info, the counter hit / punish counter flags
+--   (victim_counter: dm = counter hit, fw = punish counter; v3.6), the hit's Drive drain and hitstun
+--   (victim_hit, from pDmgHitDT), attacker combo count/damage.
 -- Battle stats (perfect parries, throw techs, Drive Reversals, Drive Impacts, ...): saved only
 --   when a value changes, so the file shows when each one happened.
 
@@ -234,6 +235,7 @@ local function read_player(i, cPlayer, cTeam, engine, inputInfo)
     p.full_invuln = pl.muteki_time
     p.juggle = pl.combo_dm_air
     p.buff = pl.style_timer
+    p.dizzy = safe(function() return pl.piyo_now_flag end)   -- stunned (dizzy), e.g. a Drive Impact on a burned-out opponent who blocked (2026-12-02)
     p.posX = pl.pos.x.v / 6553600.0
     p.posY = pl.pos.y.v / 6553600.0
     p.spdX = pl.speed.x.v / 6553600.0
@@ -335,6 +337,23 @@ local function read_frame()
                 attacker_combo_count = attacker.combo_count, attacker_combo_damage = attacker.combo_damage,
                 victim_action_id = victim.action_id, victim_hp = victim.hp, victim_posY = victim.posY,
                 victim_damage_info = dump_fields(safe(function() return cPlayer[v - 1].damage_info end)),
+                -- counter hit / punish counter, read from the game (v3.6, probe 2026-12-04): dm = counter hit,
+                -- fw = punish counter; set on the first hit of a combo, cleared on later hits
+                victim_counter = {
+                    dm = safe(function() return cPlayer[v - 1].counter_dm_flag end),
+                    fw = safe(function() return cPlayer[v - 1].counter_fw_flag end),
+                    trg = safe(function() return cPlayer[v - 1].counter_trg end),
+                },
+                -- the hit's own data: Drive drained (FocusTgt, negative on punish counters and Drive Impact), hitstun, damage
+                victim_hit = (function()
+                    local d = safe(function() return cPlayer[v - 1].pDmgHitDT end)
+                    if not d then return nil end
+                    local out = {}
+                    for _, k in ipairs({ "FocusTgt", "FocusOwn", "SuperTgt", "SuperOwn", "DmgType", "DmgKind", "DmgValue", "HitStun", "HitStopTarget", "ComboAdd", "JuggleAdd" }) do
+                        out[k] = safe(function() return d[k] end)
+                    end
+                    return out
+                end)(),
             })
             hits_captured = hits_captured + 1
         end
@@ -404,7 +423,7 @@ end)
 -- UI lives under "Script Generated UI" in the REFramework menu (Insert), like Batch replays.
 -- Recording runs in on_frame above whether or not the menu is open.
 re.on_draw_ui(function()
-    if not imgui.tree_node("Replay Capture v3.5") then return end
+    if not imgui.tree_node("Replay Capture v3.6") then return end
     local changed
     changed, autosave = imgui.checkbox("Auto-save <replayid>.json at match end", autosave)
     changed, capture_projectiles = imgui.checkbox("Record projectiles (experimental; untick if the replay stutters)", capture_projectiles)
