@@ -2,6 +2,10 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-05 (box_probe v2)
+- New `autorun/box_probe.lua`: a training-mode probe that logs every collision box (hitbox, hurtbox, invulnerable hurtbox, throw box, throw hurtbox, pushbox, clash and proximity boxes) for both players once per character, action ID and action frame, and saves `reframework/data/box_probe_<char id>_<time>.json`. `tools/box_library.py` in the tools repo turns the files into box libraries for the whiff-punish step. Field paths and box classification follow the community box viewer SheldonsBoxes.lua (SF6_Tools).
+- v2 reads the character every frame and keys frames by it, so switching characters without pressing Clear no longer files one character's moves under another.
+
 ## 2026-12-04 (capture_replay v3.6)
 - capture_replay.lua v3.6: each hit records `victim_counter` (the victim's `counter_dm_flag` = counter hit, `counter_fw_flag` = punish counter, `counter_trg`), set on the first hit of a combo, and `victim_hit` (from the victim's pDmgHitDT: FocusTgt, the Drive drained, negative on punish counters and Drive Impact; FocusOwn, SuperTgt, SuperOwn, DmgType, DmgKind, DmgValue, HitStun, HitStopTarget, ComboAdd, JuggleAdd). The analyzer reads them instead of estimating.
 - Also brings in `dizzy` (the player's piyo_now_flag, stunned) per frame, added locally on 2026-12-02.

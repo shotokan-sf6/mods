@@ -8,6 +8,7 @@ They run in [REFramework](https://github.com/praydog/REFramework) (Lua).
 | `autorun/capture_replay.lua` | Records every frame of a replay (both players' action, HP, Drive, super, burnout, position, hitstun/blockstun, inputs) plus hit data and battle stats, and saves `reframework/data/<replayid>.json` when the match ends. |
 | `autorun/export_moves.lua` | Exports move names for the two loaded characters and the game's state enums to `reframework/data/sf6_moves/`, so captures get readable move names. |
 | `autorun/batch_replays.lua` | Plays a queue of replays by replay ID, driven by `batch/batch_record.py` in the SHOTOKAN repo. Navigates CFN > Replays by screen name, one-frame key presses (rkaganda's scheme). |
+| `autorun/box_probe.lua` | Training-mode probe: logs every hitbox, hurtbox and throw box per character, action ID and action frame (menu: Script Generated UI > SHOTOKAN box probe v2: Record, Save, Clear). Routine: each normal once from neutral with a pause, a whiffed throw, the dummy crouching for a second. `tools/box_library.py` in the tools repo builds the box libraries the whiff-punish step uses. |
 
 ## Install
 0. Install REFramework if you don't have it: [REFramework for SF6 (Nexus Mods)](https://www.nexusmods.com/streetfighter6/mods/73). Unzip it into the `Street Fighter 6` game folder and start the game once, so it creates the `reframework` folder.
