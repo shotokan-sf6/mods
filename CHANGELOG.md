@@ -2,6 +2,10 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-09 (capture reference)
+- New `docs/capture-reference.md`: a technical reference for `capture_replay.lua`: when it records, every game object it reads, and each field in the saved file with its source, units and meaning (input bitmask with the screen-direction and button bits checked against real captures, positions in squares, gauges, hit data, battle stats, charge, projectiles, move names), version notes and known gaps.
+- README links it.
+
 ## 2026-12-05 (box_probe v2)
 - New `autorun/box_probe.lua`: a training-mode probe that logs every collision box (hitbox, hurtbox, invulnerable hurtbox, throw box, throw hurtbox, pushbox, clash and proximity boxes) for both players once per character, action ID and action frame, and saves `reframework/data/box_probe_<char id>_<time>.json`. `tools/box_library.py` in the tools repo turns the files into box libraries for the whiff-punish step. Field paths and box classification follow the community box viewer SheldonsBoxes.lua (SF6_Tools).
 - v2 reads the character every frame and keys frames by it, so switching characters without pressing Clear no longer files one character's moves under another.

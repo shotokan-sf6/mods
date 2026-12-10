@@ -28,5 +28,8 @@ Re-export a character after a game patch that changes moves, or to add a new cha
 
 Then run `tools/shared_core_analyze.py` from the SHOTOKAN repo on the captures.
 
+## Capture format
+[docs/capture-reference.md](docs/capture-reference.md) documents every field a capture holds: which game object it's read from, its units and meaning (input bits, positions, gauges, hit data, battle stats), and what isn't mapped yet.
+
 ## Credits
 `capture_replay.lua` and `batch_replays.lua` build on [rkaganda/SF6_replay_capture](https://github.com/rkaganda/SF6_replay_capture) and [rkaganda/sf6_replays_data](https://github.com/rkaganda/sf6_replays_data). `export_moves.lua` uses the same game structures, and alphazolam's MMDK, which documented where the move tables live.
