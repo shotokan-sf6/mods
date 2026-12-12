@@ -7,7 +7,7 @@
 --
 -- Use: load training mode with the characters you want, open the REFramework menu (Insert),
 -- and press "Export moves for both characters" under Script Generated UI > "Move Export".
--- Written for Sean's replay reviews; uses the same game structures as rkaganda/sf6_replays_data
+-- Written for shog's replay reviews; uses the same game structures as rkaganda/sf6_replays_data
 -- and alphazolam's MMDK, which documented where the move tables live.
 
 -- Character names come from one place: reframework/data/sf6_moves/char_names.json ({"9": "Cammy", ...}), shared with

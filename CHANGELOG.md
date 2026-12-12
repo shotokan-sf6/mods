@@ -2,6 +2,9 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-12 (name scrub)
+- Replaced the player's real name with "shog" everywhere in the repo (comments, docs, changelog).
+
 ## 2026-12-10 (batch_replays.lua: Play Again recovery)
 - After a replay, a dropped "down" key on the Play Again / End Replay menu confirmed Play Again and restarted the replay; the run then failed every later ID (87 of 229 on 2026-12-09). Now: a restarted replay is detected, played out and End Replay picked again (error after 3 restarts); a new job first closes any replay or end menu left open; longer waits around the menu keys.
 - Also carries the playback-speed test from 2026-12-02 (`speed` in command.json, default 1: no change unless a job sets it).
