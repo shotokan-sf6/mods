@@ -10,6 +10,8 @@
 --   (victim_hit, from pDmgHitDT), attacker combo count/damage.
 -- Battle stats (perfect parries, throw techs, Drive Reversals, Drive Impacts, ...): saved only
 --   when a value changes, so the file shows when each one happened.
+-- Projectiles: every numeric field of the first 16 work slots, saved when a slot changes, and (v3.7) each live
+--   slot's position every frame (projectile_pos: {frame, slot, x, y, vx}, the players' posX scale).
 
 -- Character names come from one place: reframework/data/sf6_moves/char_names.json ({"9": "Cammy", ...}), shared with
 -- export_moves.lua and the analyzer. A character missing from it is saved as "char_<id>"; name it in the Move Export window.
@@ -33,12 +35,12 @@ local filename_changed
 
 local replay, frames_captured, hits_captured
 local last_key, last_error, last_saved
-local last_stats, last_hitstun, last_combo, last_charge, last_proj
+local last_stats, last_hitstun, last_combo, last_charge, last_proj, last_proj_aid
 local game_saved = false
 local idle_frames = 0       -- frames spent out of a fight (fight_st 0)
 
 local function clear()
-    replay = { info = {}, frames = {}, hits = {}, stats = {}, charge = {}, projectiles = {} }
+    replay = { info = {}, frames = {}, hits = {}, stats = {}, charge = {}, projectiles = {}, projectile_pos = {} }
     frames_captured, hits_captured = 0, 0
     last_key, last_error = nil, nil
     last_stats = { {}, {} }
@@ -46,6 +48,7 @@ local function clear()
     last_combo = { 0, 0 }
     last_charge = { "", "" }
     last_proj = {}
+    last_proj_aid = {}
 end
 clear()
 
@@ -94,19 +97,27 @@ local function to_list(arr)
     return out
 end
 
--- every numeric / boolean instance field of a managed object or struct
+-- every numeric / boolean instance field of a managed object or struct. v3.7: each type's field names are looked up
+-- once and cached (the projectile slots asked for them 16 times a frame)
+local field_names = {}
 local function dump_fields(obj)
     local out = {}
     if obj == nil then return out end
     local td = safe(function() return obj:get_type_definition() end)
     if not td then return out end
-    for _, f in ipairs(td:get_fields()) do
-        if not f:is_static() then
-            local name = f:get_name()
-            local v = safe(function() return obj[name] end)
-            local t = type(v)
-            if t == "number" or t == "boolean" then out[name] = v end
+    local key = safe(function() return td:get_full_name() end) or tostring(td)
+    local list = field_names[key]
+    if not list then
+        list = {}
+        for _, f in ipairs(td:get_fields()) do
+            if not f:is_static() then list[#list + 1] = f:get_name() end
         end
+        field_names[key] = list
+    end
+    for _, name in ipairs(list) do
+        local v = safe(function() return obj[name] end)
+        local t = type(v)
+        if t == "number" or t == "boolean" then out[name] = v end
     end
     return out
 end
@@ -396,18 +407,32 @@ local function read_frame()
         end
     end
 
-    -- projectiles (experimental): each work slot's numeric fields, saved when they change
+    -- projectiles: each work slot's numeric fields, saved when they change. v3.7: a slot that is empty (mActionId -1) and
+    -- was empty the frame before is skipped without reading its fields; a live slot also logs its position every frame
+    -- (projectile_pos: {frame, slot, x, y, vx}, same scale as the players' posX; the field dump skips nested values like pos)
     local works = capture_projectiles and safe(function() return gBattle:get_field("Work"):get_data(nil).Global_work end)
     if works then
         local n = 0
         for wi, w in ipairs(to_list(works)) do
             n = n + 1
             if n > 16 then break end
-            local d = dump_fields(w)
-            local s = sig(d)
-            if s ~= last_proj[n] then
-                last_proj[n] = s
-                table.insert(replay.projectiles, { frame = idx, slot = n, fields = d })
+            local aid = safe(function() return w.mActionId end)
+            if not (aid == -1 and last_proj_aid[n] == -1) then
+                last_proj_aid[n] = aid
+                local d = dump_fields(w)
+                local s = sig(d)
+                if s ~= last_proj[n] then
+                    last_proj[n] = s
+                    table.insert(replay.projectiles, { frame = idx, slot = n, fields = d })
+                end
+                if aid ~= nil and aid ~= -1 then
+                    local x = safe(function() return w.pos.x.v / 6553600.0 end)
+                    if x then
+                        table.insert(replay.projectile_pos, { idx, n, x,
+                            safe(function() return w.pos.y.v / 6553600.0 end, 0),
+                            safe(function() return w.speed.x.v / 6553600.0 end, 0) })
+                    end
+                end
             end
         end
     end
@@ -423,10 +448,10 @@ end)
 -- UI lives under "Script Generated UI" in the REFramework menu (Insert), like Batch replays.
 -- Recording runs in on_frame above whether or not the menu is open.
 re.on_draw_ui(function()
-    if not imgui.tree_node("Replay Capture v3.6") then return end
+    if not imgui.tree_node("Replay Capture v3.7") then return end
     local changed
     changed, autosave = imgui.checkbox("Auto-save <replayid>.json at match end", autosave)
-    changed, capture_projectiles = imgui.checkbox("Record projectiles (experimental; untick if the replay stutters)", capture_projectiles)
+    changed, capture_projectiles = imgui.checkbox("Record projectiles (untick if the replay stutters)", capture_projectiles)
     if imgui.button(recording and "Pause recording" or "Resume recording") then recording = not recording end
     imgui.same_line()
     if imgui.button("Clear Buffer") then clear() end

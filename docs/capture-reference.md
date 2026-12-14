@@ -1,6 +1,6 @@
 # Replay capture: technical reference
 
-How `autorun/capture_replay.lua` (Replay Capture v3.6) records a Street Fighter 6 replay, which game objects each field comes from,
+How `autorun/capture_replay.lua` (Replay Capture v3.7) records a Street Fighter 6 replay, which game objects each field comes from,
 and what the values mean. Written 2026-12-09 from the script and from real captures. Meanings marked *likely* are inferred from the
 data, not from game documentation; *unclear* means not worked out yet.
 
@@ -25,7 +25,7 @@ decoding rules are in the tools repo, `skills/shared-core-review/references/shar
 - **Match over** (`fight_st` 7): saves once as `<ReplayID>.json` (or `replay_<time>.json` without an ID), then clears the buffer.
 - **Out of a fight** (`fight_st` 0) for about 300 frames with unsaved data: the buffer is dropped ("discarded an unfinished
   replay"), so a replay left early doesn't get glued onto the next one.
-- The REFramework menu (Script Generated UI > "Replay Capture v3.6") can pause recording, clear the buffer, save manually and turn
+- The REFramework menu (Script Generated UI > "Replay Capture v3.7") can pause recording, clear the buffer, save manually and turn
   projectile recording off.
 
 ## Game objects read
@@ -42,13 +42,13 @@ All through REFramework's `sdk`. `gBattle` is a static type; its fields are read
 | `gBattle.Input.StorageData.Info[0/1]` | Raw input bits, input side, control type |
 | `gBattle.Stats.Info[0/1]` | Battle stats (parries, techs, Drive use...) |
 | `gBattle.Command.StorageData.UserEngines[0/1].m_charge_infos` | Charge-input state |
-| `gBattle.Work.Global_work` | Work slots, used for projectiles (experimental) |
+| `gBattle.Work.Global_work` | Work slots: projectiles and other objects (the first 16 slots; positions from each slot's `pos` / `speed`, v3.7) |
 | `app.BattleReplayDataManager._ReplayList._items[0]` | Replay header: ID, players, MR / LP, battle type, round results |
 | `nBattle.ACT_ST.ID` (enum) | Names for `act_st` |
 
 ## File layout
 ```
-{ "info": {...}, "frames": [...], "hits": [...], "stats": [...], "charge": [...], "projectiles": [...], "move_names": {"p1": {...}, "p2": {...}} }
+{ "info": {...}, "frames": [...], "hits": [...], "stats": [...], "charge": [...], "projectiles": [...], "projectile_pos": [...], "move_names": {"p1": {...}, "p2": {...}} }
 ```
 
 ### info (replay header, read at match end)
@@ -152,9 +152,27 @@ changed, so the frame of each change shows when it happened. Fields seen: `Parry
 `{frame, player, charges: [{charge_frame, complete, keep_frame, start_index}, ...]}` from `m_charge_infos`: one entry per charge
 direction the character has. Empty for characters without charge moves.
 
-### projectiles (experimental, only when a slot changes)
-`{frame, slot, fields}`: every numeric field of the first 16 `Global_work` slots (e.g. `mActionId`, `hit_kind`, `attack_cnt`,
-`BitValue`, `hit_st`...). Untested as a projectile tracker; untick it in the menu if a replay stutters.
+### projectiles (only when a slot changes)
+`{frame, slot, fields}`: every numeric field of the first 16 `Global_work` slots, written when one of them changes. Read from 3,611
+objects in 274 games (2026-12-13; bit meanings *likely*, not checked in training mode):
+- `mActionId` -1 = an empty slot. `mMasterActId` is the owner's action id on the frame the object appears (every object checked):
+  the move that threw it. One move name can cover several ids (Guile's `SPA_SONICBOOM` is 899-906, one per version).
+- `pl_no` the owner (0 = p1), `pl_type` the owner's character id, `mActUniqueId` changes with each new object in a slot.
+- `routine_0`: 1 flying, 2 contact, 3 gone. `attack_cnt` goes 0 -> 1 on the contact frame, where `hit_st` is set.
+- `hit_st` on contact: `0x02000000` clash with another projectile; `0x00200000` / `0x00400000` parried (one is likely the perfect
+  parry); `0x00060000` absorbed by armor (Drive Impact, armored specials); `0x00040000` blocked; otherwise hit
+  (`0x00800000` / `0x01000000` *likely* counter hit / punish counter).
+- `BitValue` bit 128 is likely the object's facing, as for the players.
+- The slots also hold objects that aren't fireballs: hit objects of moves (Luke's Flash Knuckle, A.K.I.'s Serpent Lash), placed
+  objects (Blanka-chan dolls, JP's Departure portal) and super projectiles.
+- No position: `pos` and `speed` are nested values the field dump skips (see `projectile_pos`).
+- v3.7: a slot that is empty and was empty the frame before is skipped without reading its fields, and each type's field
+  names are cached (both cut the per-frame work that could make a replay stutter). Untick the option in the menu if it still does.
+
+### projectile_pos (v3.7, live slots every frame)
+`[frame, slot, x, y, vx]`: each live slot's `pos.x`, `pos.y` and `speed.x`, divided by 6553600 like the players' `posX` (units;
+1 training-room square = 2 units). Read with the same paths as the players' position; written while `mActionId` isn't -1.
+*Untested in game when written (2026-12-13)*: check the first v3.7 captures for rows.
 
 ### move_names
 `{"p1": {"0400": "BAS_STD_Loop", ...}, "p2": {...}}`, copied at save time from `sf6_moves/<id>_<Name>.json` (written by
@@ -169,6 +187,7 @@ specials, `SA1` / `SA2` / `SAA` supers, `CAA` Critical Art, `NGA` / `NGS` throws
 - v3.3: CFN ID, platform, MR and LP in the header.
 - v3.4: unfinished replays are discarded.
 - v3.6: counter hit / punish counter flags (`victim_counter`), `victim_hit`, `dizzy`.
+- v3.7: `projectile_pos` (each live work slot's position every frame); empty work slots skipped and field names cached.
 - See CHANGELOG.md for the full history.
 
 ## Known gaps

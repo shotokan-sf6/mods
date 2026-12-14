@@ -2,6 +2,11 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-13 (capture_replay v3.7)
+- capture_replay.lua v3.7: `projectile_pos` logs each live work slot's position every frame (`[frame, slot, x, y, vx]`, from the slot's `pos` / `speed`, the players' posX scale). Untested in game when pushed: check the first v3.7 captures for rows.
+- Less work per frame: a work slot that is empty (`mActionId` -1) and was empty the frame before is skipped without reading its fields, and each type's field names are looked up once and cached. The projectile option is no longer marked experimental.
+- docs/capture-reference.md: the projectile log's fields as read from 3,611 objects (the owner's move in `mMasterActId`, `routine_0` lifecycle, `attack_cnt` contact, `hit_st` contact codes, likely), the new `projectile_pos`, version notes.
+
 ## 2026-12-12 (name scrub)
 - Replaced the player's real name with "shog" everywhere in the repo (comments, docs, changelog).
 
