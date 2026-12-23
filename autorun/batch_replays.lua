@@ -55,6 +55,11 @@ local DEFAULT_CFG = {
     -- (2026-12-10) longer waits: a dropped S once confirmed Play Again and restarted the replay
     on_end         = { {"", 45}, {"S", 3}, {"", 30}, {"F", 3}, {"", 60} },
     on_end_retry   = { {"", 10}, {"F", 3}, {"", 60} },   -- cursor is already on End Replay
+    -- (2026-12-22) after "No such replays found" SF6 reopens the ID box with its ResultEvent cleared, so a
+    -- submitted ID goes nowhere. Close that box, then reopen it from Keyword Search: the cursor is still on
+    -- "Search by Replay ID" there, so F alone (no W) opens a fresh box with a live ResultEvent.
+    close_box      = { {"", 20}, {"Escape", 3}, {"", 40} },
+    reopen_box     = { {"", 30}, {"F", 3}, {"", 40} },
     settle_frames  = 45,    -- a screen must stay on top this long before keys are pressed on it
     settle_screen  = { [INFO_FLOW] = 150, [SEARCH_FLOW] = 60 },   -- SF6 shows the info screen briefly while restoring after a replay
     retry_frames   = 240,   -- repeat a screen's sequence if the screen hasn't changed after this
@@ -194,6 +199,12 @@ local function search_widget(items)
     return ok and w or nil
 end
 
+-- false when the box's ResultEvent delegate is nil (it was used by an earlier search and not set again)
+local function has_result_event(w)
+    local ok, ev = pcall(function() return w:get_field("ResultEvent") end)
+    return not ok or ev ~= nil   -- can't tell: assume it is live
+end
+
 local function invoke_search(w, text)
     return pcall(function() w:InvokeResultEvent(text) end)
 end
@@ -292,8 +303,16 @@ local function tick()
         -- only submit into a text box we just opened: the search screen keeps the old widget
         -- in its stack after a search, and submitting into that one fails ("No such replays found")
         local w = (top == TEXT_BOX and state.seq_name == nil) and search_widget(items) or nil
-        if w and invoke_search(w, state.replay_id) then
+        local live = w and has_result_event(w)
+        if w and live and invoke_search(w, state.replay_id) then
+            state.reopen = false
             state.seq_name = nil; set_phase("searching", "search submitted")
+        elseif w and not live then
+            state.reopen = true; state.note = "ID box has no result handler: closing it to reopen"
+            drive("close stale ID box", cfg.close_box)
+        elseif top == SEARCH_FLOW and state.reopen then
+            state.note = "reopening the ID box"
+            drive("reopen ID box", cfg.reopen_box)
         elseif cfg.nav[top] then
             drive("nav " .. top, cfg.nav[top])
         elseif state.phase_frames > 600 and state.frame - state.last_flow_change > 600 then
