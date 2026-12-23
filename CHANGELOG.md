@@ -2,6 +2,9 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-22 (batch_replays: dead replay-ID box)
+- batch_replays.lua: after "No such replays found", SF6 reopens the replay-ID box with its `ResultEvent` cleared, so the next submitted ID went nowhere and sat in "searching" until the 90 s timeout. The mod now checks the box's `ResultEvent` before submitting; when it is nil it closes the box (Escape) and reopens it from Keyword Search (F alone, the cursor is still on "Search by Replay ID"), which gives a box with a live handler. New config sequences `close_box` and `reopen_box`; the normal path is unchanged. Found and tested live on the second recording PC.
+
 ## 2026-12-13 (capture_replay v3.7)
 - capture_replay.lua v3.7: `projectile_pos` logs each live work slot's position every frame (`[frame, slot, x, y, vx]`, from the slot's `pos` / `speed`, the players' posX scale). Untested in game when pushed: check the first v3.7 captures for rows.
 - Less work per frame: a work slot that is empty (`mActionId` -1) and was empty the frame before is skipped without reading its fields, and each type's field names are looked up once and cached. The projectile option is no longer marked experimental.
