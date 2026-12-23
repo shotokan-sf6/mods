@@ -2,6 +2,13 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-23 (capture_replay v4.1: every projectile slot, fast reading mode, the match's gauges)
+- capture_replay.lua logs every work slot the game has. Up to v3.9 only the first 16 were read, and the game doesn't use a slot twice within a round, so rounds with more objects than that lost the later ones. An object that is over is no longer read in full every frame, so projectile-heavy rounds cost less than before.
+- Two reading modes, chosen in `reframework/data/capture_mode.json`: "regular" (the default, one read per drawn frame, use with OBS) and "battle_frame" (one read per battle frame, in replays only, with an optional fast-forward). `batch_record.py --no-obs` in the tools repo sets the mode and puts it back.
+- Every capture carries `info.capture`: the script version, mode, fast-forward settings, frames read, the time reading took and the highest slot used.
+- `info.round_results` holds both super gauges at the end of each round of the real match (`sa_gauge_start`), read when the match starts. A replay sometimes plays another fight than the match after many replays in one game session; `batch_record.py` in the tools repo compares the two and sets such a capture aside.
+- docs/capture-reference.md: the two reading modes, `info.capture`, slots past 16, the `fight_st` values, super art and Critical Art in `finish_type`.
+
 ## 2026-12-22 (batch_replays: dead replay-ID box)
 - batch_replays.lua: after "No such replays found", SF6 reopens the replay-ID box with its `ResultEvent` cleared, so the next submitted ID went nowhere and sat in "searching" until the 90 s timeout. The mod now checks the box's `ResultEvent` before submitting; when it is nil it closes the box (Escape) and reopens it from Keyword Search (F alone, the cursor is still on "Search by Replay ID"), which gives a box with a live handler. New config sequences `close_box` and `reopen_box`; the normal path is unchanged. Found and tested live on the second recording PC.
 
