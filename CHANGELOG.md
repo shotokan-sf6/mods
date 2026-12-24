@@ -4,6 +4,7 @@ Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds 
 
 ## 2026-12-24 (README thanks)
 - README: thanks to Satorha, Schmiddy, DoYouWannaTaste, Cheez and Exous for their feedback and help testing SHOTOKAN.
+- README: one more thank-you, for technical support and resources.
 
 ## 2026-12-24 (capture_replay v4.2: faster round endings)
 - capture_replay.lua v4.2 (T-207): `wait_pace` and `ko_tail` in `capture_mode.json` speed up the wait after a round and part of the round's end in battle-frame mode, about 4 seconds a round. Never after the last round or a round won by a super. Both are off by default; without them nothing changes. `batch_record.py --no-obs` in the tools repo sets them.

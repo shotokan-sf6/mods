@@ -36,4 +36,5 @@ Then run `tools/shared_core_analyze.py` from the SHOTOKAN repo on the captures.
 
 ## Thanks
 A note from .shog, who made SHOTOKAN:
+- Wael, for his technical support and resources, and his work in helping speed up replay capture. Check out his project, [SF6 Overdrive Edition](https://www.nexusmods.com/streetfighter6/mods/4523).
 - Satorha, Schmiddy, DoYouWannaTaste, Cheez and Exous, for their feedback and help testing SHOTOKAN.
