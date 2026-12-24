@@ -27,7 +27,7 @@
 
 -- Character names come from one place: reframework/data/sf6_moves/char_names.json ({"9": "Cammy", ...}), shared with
 -- export_moves.lua and the analyzer. A character missing from it is saved as "char_<id>"; name it in the Move Export window.
-local VERSION = "4.1"
+local VERSION = "4.2"
 local CHARACTERS = {}
 local char_names_count = 0
 local function load_char_names()
@@ -633,15 +633,19 @@ end
 --   super_margin    the same for a round that ends on a super or Critical Art, or whose ending can't be read (default 600)
 --   round_call      true = also fast through the round call (fight_st 3, 190 battle frames). Default false
 --   intro           true = also fast through the character intros (fight_st 2, 260 battle frames). Default false
---   Between a round's end and the next round call the speed is always normal: fast there made the game wait 372 battle
---   frames instead of 301 (tried 2026-12-23).
+--   Between a round's end and the next round call the speed is normal unless one of these two is set (v4.2). Never after the last
+--   round, nor after a round won by a super or Critical Art:
+--   wait_pace       battle frames per drawn frame in the wait after a round (fight_st 6), 1 to 15, fractions allowed. Default 1.
+--                   Most of the wait at 15 made it 372 battle frames long instead of 301 (2026-12-23): the game seems to want
+--                   some real time there as well, so an even pace.
+--   ko_tail         true = also fast through 80 battle frames of the round's end (fight_st 5). Default false
 --   short_tail      true = a normal round end needs only 20 frames at normal speed instead of end_margin. Default false
 --   self_check      true (default) = compare the two readings of each drawn frame's last battle frame (info.capture.check)
 --   read_at         "after" (default) or "before" UpdateFrameEnd's own code
 local MODE_FILE, STATUS_FILE = "capture_mode.json", "capture_status.json"
 local KEEP = 16             -- frames held back in the queue: a re-simulated frame replaces its first version there
 local MODE_DEFAULT = { mode = "regular", fast_forward = false, max_per_draw = 15, end_margin = 45, super_margin = 600,
-                       round_call = false, intro = false, short_tail = false, self_check = true, read_at = "after" }
+                       round_call = false, intro = false, short_tail = false, wait_pace = 1, ko_tail = false, self_check = true, read_at = "after" }
 local mode = {}
 for k, v in pairs(MODE_DEFAULT) do mode[k] = v end
 local mode_time, status_time = 0, 0
@@ -672,6 +676,7 @@ local function load_mode()
     m.end_margin = num(m.end_margin, 45, 20, 100000)
     m.super_margin = num(m.super_margin, 600, m.end_margin, 100000)
     if m.short_tail == true then m.end_margin = 20 end
+    m.wait_pace = num(m.wait_pace, 1, 1, 15)
     mode = m
 end
 
@@ -740,10 +745,11 @@ function decide_source()
     queue, over, fresh = {}, false, false
     cap = { version = VERSION, mode = "battle_frame", read_at = mode.read_at, fast_forward = mode.fast_forward, max_per_draw = mode.max_per_draw,
             end_margin = mode.end_margin, super_margin = mode.super_margin, round_call = mode.round_call == true,
-            intro = mode.intro == true, short_tail = mode.short_tail == true, flow_changes = 0,
+            intro = mode.intro == true, short_tail = mode.short_tail == true, wait_pace = mode.wait_pace,
+            ko_tail = mode.ko_tail == true, flow_changes = 0,
             battle_frames = 0, drawn_frames = 0, added_frames = 0, missing_frames = 0, resimulated = 0, resimulated_late = 0, timer_restarts = 0,
             read_errors = 0, hook_seconds = 0, check = { frames = 0, unmatched = 0, different = {} } }
-    ff = { go = false, on = mode.fast_forward and hooks.loop, fight_draws = 0, tries = 0 }
+    ff = { go = false, on = mode.fast_forward and hooks.loop, fight_draws = 0, tries = 0, credit = 0 }
     if mode.fast_forward and not hooks.loop then ff_stop("app.BattleRollback.UpdateLoopCondition not found") end
 end
 
@@ -754,6 +760,12 @@ local function ff_allowed(fight_st, round, timer)
     if fight_st == 2 then return mode.intro == true and timer >= 10 and timer < 245 end
     local len = ff.plan.lengths[round + 1]
     if not len then return false end
+    if fight_st == 5 or fight_st == 6 then
+        if ff.plan.super[round + 1] or round + 1 >= #ff.plan.lengths then return false end
+        if fight_st == 6 then return ff.credit >= 1 end
+        -- fight_st 5 took 124 to 350 frames in our captures: only a part every round has
+        return mode.ko_tail == true and timer >= len + 30 and timer < len + 110
+    end
     local stop = len - (ff.plan.super[round + 1] and mode.super_margin or mode.end_margin)
     if timer >= stop then return false end
     if fight_st == 4 then return ff.fight_draws >= 10 end     -- let the replay's own flow reach the fight first
@@ -811,6 +823,7 @@ local function read_battle_frame()
     end
     local rec = sample(gBattle, sRound, sGame, prev)
     if rec then queue[#queue + 1] = rec; fresh = true end
+    ff.waiting = fight_st == 6
     ff.go = ff_allowed(fight_st, round, timer)
 end
 
@@ -896,6 +909,7 @@ local function install_hooks()
             end, function(retval)
                 if ff.go and in_draw >= 1 and in_draw < mode.max_per_draw and source == "battle" and (sdk.to_int64(retval) & 0xFF) == 0 then
                     ff.go = false      -- one yes per battle frame read: if the reader stops, so does this
+                    if ff.waiting then ff.credit = ff.credit - 1 end
                     cap.added_frames = cap.added_frames + 1
                     return sdk.to_ptr(1)
                 end
@@ -938,6 +952,9 @@ local function drawn_frame_of_battle_mode()
         return
     end
     ff.fight_draws = fight_st == 4 and ff.fight_draws + 1 or 0
+    -- the wait after a round: this drawn frame's share of extra battle frames (2.5 = 1 and 2 in turn). Never more than one drawn
+    -- frame's worth is kept, so a stutter isn't made up for later.
+    ff.credit = fight_st == 6 and math.min(ff.credit % 1 + mode.wait_pace - 1, 14) or 0
     if ff.on and not ff.plan then
         ff.tries = ff.tries + 1
         local ok, plan, why = pcall(read_plan)

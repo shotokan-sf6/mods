@@ -36,6 +36,8 @@ decoding rules are in the tools repo, `skills/shared-core-review/references/shar
 - **Where it stays at normal speed:** the last frames of a round (`end_margin` 45, or 20 with `short_tail`; `super_margin` 600 when the
   round ends on a super, or on a finish the replay doesn't tell) and everything from the K.O. to the next round. The round's length comes from the
   replay's own input data: `fight_st` 5 starts exactly there. `intro` and `round_call` also speed up those two parts.
+  v4.2: `wait_pace` N plays the wait after a round (`fight_st` 6) at N battle frames per drawn frame, `ko_tail` 80 frames of the round's end
+  (`fight_st` 5) fast; both off by default, never after the last round or a round won by a super. The wait is 301 battle frames at normal speed and 372 to 432 when it is played faster; nothing reads it.
 - **`fight_st` moves on after `UpdateFrameEnd`,** as do the timer's restart and the intro poses, so the last battle frame before a
   drawing is read again when the game draws. That is the moment the regular mode reads.
 - **Safety:** `until` (a time, renewed while a run lasts) makes the file count as regular once it has passed; `token` comes back in

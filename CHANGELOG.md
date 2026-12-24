@@ -2,6 +2,10 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-24 (capture_replay v4.2: faster round endings)
+- capture_replay.lua v4.2 (T-207): `wait_pace` and `ko_tail` in `capture_mode.json` speed up the wait after a round and part of the round's end in battle-frame mode, about 4 seconds a round. Never after the last round or a round won by a super. Both are off by default; without them nothing changes. `batch_record.py --no-obs` in the tools repo sets them.
+- docs/capture-reference.md describes both settings.
+
 ## 2026-12-23 (capture_replay v4.1: every projectile slot, fast reading mode, the match's gauges)
 - capture_replay.lua logs every work slot the game has. Up to v3.9 only the first 16 were read, and the game doesn't use a slot twice within a round, so rounds with more objects than that lost the later ones. An object that is over is no longer read in full every frame, so projectile-heavy rounds cost less than before.
 - Two reading modes, chosen in `reframework/data/capture_mode.json`: "regular" (the default, one read per drawn frame, use with OBS) and "battle_frame" (one read per battle frame, in replays only, with an optional fast-forward). `batch_record.py --no-obs` in the tools repo sets the mode and puts it back.
