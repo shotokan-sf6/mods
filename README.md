@@ -33,3 +33,7 @@ Then run `tools/shared_core_analyze.py` from the SHOTOKAN repo on the captures.
 
 ## Credits
 `capture_replay.lua` and `batch_replays.lua` build on [rkaganda/SF6_replay_capture](https://github.com/rkaganda/SF6_replay_capture) and [rkaganda/sf6_replays_data](https://github.com/rkaganda/sf6_replays_data). `export_moves.lua` uses the same game structures, and alphazolam's MMDK, which documented where the move tables live.
+
+## Thanks
+A note from .shog, who made SHOTOKAN:
+- Satorha, Schmiddy, DoYouWannaTaste, Cheez and Exous, for their feedback and help testing SHOTOKAN.
