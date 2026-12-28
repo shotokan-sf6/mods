@@ -1,6 +1,6 @@
 # Replay capture: technical reference
 
-How `autorun/capture_replay.lua` (Replay Capture v4.1) records a Street Fighter 6 replay, which game objects each field comes from,
+How `autorun/capture_replay.lua` (Replay Capture v4.3) records a Street Fighter 6 replay, which game objects each field comes from,
 and what the values mean. Written 2026-12-09 from the script and from real captures, last updated 2026-12-23. Meanings marked *likely* are inferred from the
 data, not from game documentation; *unclear* means not worked out yet.
 
@@ -38,8 +38,16 @@ decoding rules are in the tools repo, `skills/shared-core-review/references/shar
   replay's own input data: `fight_st` 5 starts exactly there. `intro` and `round_call` also speed up those two parts.
   v4.2: `wait_pace` N plays the wait after a round (`fight_st` 6) at N battle frames per drawn frame, `ko_tail` 80 frames of the round's end
   (`fight_st` 5) fast; both off by default, never after the last round or a round won by a super. The wait is 301 battle frames at normal speed and 372 to 432 when it is played faster; nothing reads it.
+  v4.3, all three off by default and switched one by one:
+  - `super_live`: before a round that ends on a super the game stays fast until a super starts (a super gauge loses 9000 or more of the 10000 a bar
+    has, in one battle frame), then plays at normal speed to the round's end. It looks at the last `super_margin` (600) frames for `finish_type` 6 and
+    the last `ca_margin` (700) for 7, 0, 4 and 8. When a super started in the 700 frames before that, or a gauge can't be read, all of that stretch
+    plays at normal speed.
+  - `last_ko_tail`: the 80 frames of `ko_tail` after the last round too, not after a super.
+  - `after_match`: fast from `fight_st` 7 to the result menu, at most 400 battle frames, and only once the capture is written.
 - **`fight_st` moves on after `UpdateFrameEnd`,** as do the timer's restart and the intro poses, so the last battle frame before a
   drawing is read again when the game draws. That is the moment the regular mode reads.
+- **`capture_status.json`** names the last capture that was saved by itself: `saved` (the replay ID) and `saved_at` (v4.3, both modes).
 - **Safety:** `until` (a time, renewed while a run lasts) makes the file count as regular once it has passed; `token` comes back in
   `capture_status.json`, so the writer sees that its file was picked up. "Back to regular" in the menu wins over both.
   Fast-forward stops for the rest of a match after a read error, a missed frame or a round length that can't be read.
@@ -52,7 +60,7 @@ decoding rules are in the tools repo, `skills/shared-core-review/references/shar
 - **Match over** (`fight_st` 7): saves once as `<ReplayID>.json` (or `replay_<time>.json` without an ID), then clears the buffer.
 - **Out of a fight** (`fight_st` 0) for about 300 frames with unsaved data: the buffer is dropped ("discarded an unfinished
   replay"), so a replay left early doesn't get glued onto the next one.
-- The REFramework menu (Script Generated UI > "Replay Capture v4.1") shows the reading mode, and can pause recording, clear the buffer, save manually and turn
+- The REFramework menu (Script Generated UI > "Replay Capture v4.3") shows the reading mode, and can pause recording, clear the buffer, save manually and turn
   projectile recording off.
 
 ## Game objects read
@@ -95,7 +103,7 @@ All through REFramework's `sdk`. `gBattle` is a static type; its fields are read
 | `round_info_changed` | the script | v4.1, only when it happened: the names of the round results (`win_player`, `finish_type`) that changed between the match's start and its end |
 | `player_fields` | type definitions | Older captures only: a one-off list of field names on the player objects, kept for discovery |
 | `note` | | Reminder that `input` is raw bits |
-| `capture` | the script | v4.0: how the capture was made, in every capture (v3.8 and v3.9: battle-frame captures only). `version`, `mode` (`regular` / `battle_frame`), `fast_forward`, `frames`, `top_slot` (highest work slot used), `read_seconds`. Battle-frame captures add the switches (`max_per_draw`, `end_margin`, `super_margin`, `intro`, `round_call`, `short_tail`), `round_lengths` and counters: `battle_frames`, `drawn_frames`, `added_frames`, `missing_frames`, `read_errors`, `fast_stopped` (why fast-forward stopped), `hook_seconds` (time spent reading), `check` (the two readings of each drawn frame's last battle frame compared) |
+| `capture` | the script | v4.0: how the capture was made, in every capture (v3.8 and v3.9: battle-frame captures only). `version`, `mode` (`regular` / `battle_frame`), `fast_forward`, `frames`, `top_slot` (highest work slot used), `read_seconds`. Battle-frame captures add the switches (`max_per_draw`, `end_margin`, `super_margin`, `intro`, `round_call`, `short_tail`), `round_lengths` and counters: `battle_frames`, `drawn_frames`, `added_frames`, `missing_frames`, `read_errors`, `fast_stopped` (why fast-forward stopped), `hook_seconds` (time spent reading), `check` (the two readings of each drawn frame's last battle frame compared) v4.3 adds `super_live`, `ca_margin`, `last_ko_tail`, `after_match` and `slowed` (each round whose last stretch played at normal speed: `round`, 1-based, `stage_timer`, `why` = `super` or `gauge`) |
 
 ### frames (one per stored frame)
 | Field | Source | Notes |
@@ -228,6 +236,7 @@ specials, `SA1` / `SA2` / `SAA` supers, `CAA` Critical Art, `NGA` / `NGS` throws
   regular mode.
 - v4.0: every work slot instead of the first 16; both reading modes; `info.capture` in every capture.
 - v4.1: the match's super gauges at the end of each round (`sa_gauge_start`), to tell a playback that drifted from the match.
+- v4.3: `super_live`, `last_ko_tail` and `after_match`; `saved` and `saved_at` in `capture_status.json`.
 - See CHANGELOG.md for the full history.
 
 ## Known gaps

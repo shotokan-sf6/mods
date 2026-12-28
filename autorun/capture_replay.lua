@@ -17,6 +17,8 @@
 -- How the real match's rounds ended (v4.1): info.round_results[n].sa_gauge_start = both super gauges at the end of round n, out of
 --   the replay. The batch recorder compares them with what was played: a replay can drift from the match.
 --
+-- When it was saved (v4.3): capture_status.json gets `saved` (the replay ID) and `saved_at` once the file is written.
+--
 -- Two ways of reading (v3.8), chosen in reframework/data/capture_mode.json. Same file format.
 --   "regular" (the default, and whenever that file is missing): one read per DRAWN frame, as up to v3.7. Use with OBS.
 --   "battle_frame": one read per BATTLE frame, right after app.BattleFlow.UpdateFrameEnd(), in replays only. With
@@ -27,7 +29,7 @@
 
 -- Character names come from one place: reframework/data/sf6_moves/char_names.json ({"9": "Cammy", ...}), shared with
 -- export_moves.lua and the analyzer. A character missing from it is saved as "char_<id>"; name it in the Move Export window.
-local VERSION = "4.2"
+local VERSION = "4.3"
 local CHARACTERS = {}
 local char_names_count = 0
 local function load_char_names()
@@ -56,6 +58,7 @@ local queue = {}            -- battle-frame mode: frames read in the hook, not y
 local source                -- how this match is read: nil (not decided yet), "drawn" or "battle"; fixed for the whole match
 local cap                   -- battle-frame mode: this match's counters, saved as info.capture
 local game_saved = false
+local saved                 -- the last capture saved by itself: { id =, at = }, for capture_status.json
 local read_seconds = 0      -- regular mode: time spent reading this match's frames (info.capture)
 local idle_frames = 0       -- frames spent out of a fight (fight_st 0)
 
@@ -580,8 +583,10 @@ local function match_over()
         read_replay_info()
         local id = replay.info.replay_id
         local name = (id and tostring(id) ~= "") and (tostring(id) .. ".json") or ("replay_" .. os.time() .. ".json")
-        if save(name) then clear() end
+        local done = save(name)
+        if done then clear(); saved = { id = tostring(id or ""), at = os.time(), new = true } end
         game_saved = true
+        return done
     end
 end
 
@@ -631,6 +636,12 @@ end
 --                   more than 15 frames in one step, and higher values are reported to give wrong frames)
 --   end_margin      battle frames before the end of a round that play at normal speed (default 45, never under 20)
 --   super_margin    the same for a round that ends on a super or Critical Art, or whose ending can't be read (default 600)
+--   super_live      true = in that last stretch the game stays fast until a super starts (a super gauge loses a bar or more in one
+--                   battle frame) and plays at normal speed from there to the round's end (v4.3). The stretch is super_margin for a
+--                   Super Art and ca_margin for the rest. If a super started in the 700 frames before the stretch, or a gauge can't be
+--                   read, all of it plays at normal speed. Default false
+--   ca_margin       the stretch for a Critical Art or an unknown ending with super_live (default 700, never under super_margin).
+--                   Measured 2026-12-24 on 468 rounds, from the super's start to the K.O.: Super Arts up to 571, Critical Arts up to 659
 --   round_call      true = also fast through the round call (fight_st 3, 190 battle frames). Default false
 --   intro           true = also fast through the character intros (fight_st 2, 260 battle frames). Default false
 --   Between a round's end and the next round call the speed is normal unless one of these two is set (v4.2). Never after the last
@@ -639,13 +650,19 @@ end
 --                   Most of the wait at 15 made it 372 battle frames long instead of 301 (2026-12-23): the game seems to want
 --                   some real time there as well, so an even pace.
 --   ko_tail         true = also fast through 80 battle frames of the round's end (fight_st 5). Default false
+--   last_ko_tail    true = the same after the last round, when no super ended it (v4.3). Default false
+--   after_match     true = also fast from the match's end (fight_st 7) to the result menu, once the capture is saved (v4.3). Default false
 --   short_tail      true = a normal round end needs only 20 frames at normal speed instead of end_margin. Default false
 --   self_check      true (default) = compare the two readings of each drawn frame's last battle frame (info.capture.check)
 --   read_at         "after" (default) or "before" UpdateFrameEnd's own code
 local MODE_FILE, STATUS_FILE = "capture_mode.json", "capture_status.json"
 local KEEP = 16             -- frames held back in the queue: a re-simulated frame replaces its first version there
 local MODE_DEFAULT = { mode = "regular", fast_forward = false, max_per_draw = 15, end_margin = 45, super_margin = 600,
-                       round_call = false, intro = false, short_tail = false, wait_pace = 1, ko_tail = false, self_check = true, read_at = "after" }
+                       round_call = false, intro = false, short_tail = false, wait_pace = 1, ko_tail = false, self_check = true, read_at = "after",
+                       super_live = false, ca_margin = 700, last_ko_tail = false, after_match = false }
+local BAR = 9000            -- a super gauge that loses this much in one battle frame: a super has started (one bar is 10000)
+local SUPER_LASTS = 700     -- battle frames within which a super that has started can still end the round
+local AFTER_MATCH = 400     -- battle frames that may be added after the match; what follows waits for the menu
 local mode = {}
 for k, v in pairs(MODE_DEFAULT) do mode[k] = v end
 local mode_time, status_time = 0, 0
@@ -655,6 +672,8 @@ local over = false          -- the hook saw the match end; on_frame saves
 local fresh = false         -- the queue's last frame was read in the hook since the last drawn frame
 local in_draw = 0           -- battle frames since the last drawn frame
 local ff = { go = false }   -- fast-forward: go = the next battle frame may be added to this drawn frame
+local after                 -- the capture is saved and the match's end may play fast: { left = battle frames, go = as ff.go }
+local after_frames = 0      -- battle frames added after the last match (capture_status.json; the capture is on the disk by then)
 
 local function num(v, default, lo, hi)
     v = tonumber(v) or default
@@ -677,6 +696,8 @@ local function load_mode()
     m.super_margin = num(m.super_margin, 600, m.end_margin, 100000)
     if m.short_tail == true then m.end_margin = 20 end
     m.wait_pace = num(m.wait_pace, 1, 1, 15)
+    m.ca_margin = num(m.ca_margin, 700, m.super_margin, 100000)
+    for _, k in ipairs({ "super_live", "last_ko_tail", "after_match" }) do m[k] = m[k] == true end
     mode = m
 end
 
@@ -722,11 +743,14 @@ local function read_plan()
     local lengths, why = input_lengths(bytes)
     if not lengths then return nil, why end
     if #lengths == 0 then return nil, "no round in the replay's input data" end
-    local plan = { lengths = lengths, super = {} }
+    -- super: the round ends on a super (6 = Super Art, 7 = Critical Art) or its ending can't be read. hidden: the code names something
+    -- else (4 = double K.O., 8 likely a perfect), but a super can have been behind it; only super_live looks at that
+    local plan = { lengths = lengths, super = {}, hidden = {}, art = {} }
     local rounds = to_list(safe(function() return data.ReplayInfo.RoundInfo end))
     for r = 1, #lengths do
         local finish = rounds[r] and safe(function() return rounds[r].FinishType end)
         plan.super[r] = type(finish) ~= "number" or finish == 0 or finish == 6 or finish == 7
+        plan.hidden[r], plan.art[r] = finish == 4 or finish == 8, finish == 6
     end
     return plan
 end
@@ -747,10 +771,33 @@ function decide_source()
             end_margin = mode.end_margin, super_margin = mode.super_margin, round_call = mode.round_call == true,
             intro = mode.intro == true, short_tail = mode.short_tail == true, wait_pace = mode.wait_pace,
             ko_tail = mode.ko_tail == true, flow_changes = 0,
+            super_live = mode.super_live, ca_margin = mode.super_live and mode.ca_margin or nil, last_ko_tail = mode.last_ko_tail,
+            after_match = mode.after_match, slowed = {},
             battle_frames = 0, drawn_frames = 0, added_frames = 0, missing_frames = 0, resimulated = 0, resimulated_late = 0, timer_restarts = 0,
             read_errors = 0, hook_seconds = 0, check = { frames = 0, unmatched = 0, different = {} } }
     ff = { go = false, on = mode.fast_forward and hooks.loop, fight_draws = 0, tries = 0, credit = 0 }
     if mode.fast_forward and not hooks.loop then ff_stop("app.BattleRollback.UpdateLoopCondition not found") end
+end
+
+-- super_live: when did the last super of this round start? Called for every battle frame that was read.
+local function watch_super(f)
+    local w = ff.watch
+    if not w or w.round ~= f.round then w = { round = f.round }; ff.watch = w end
+    if f.fight_st ~= 4 then return end
+    local now = { f.p1.super, f.p2.super }
+    if type(now[1]) ~= "number" or type(now[2]) ~= "number" then w.blind = true; return end
+    if w.last and (w.last[1] - now[1] >= BAR or w.last[2] - now[2] >= BAR) then w.at = f.stage_timer end
+    w.last = now
+end
+
+-- super_live: the timer the round's last stretch starts on, and whether it plays at normal speed: "super" = one has started, "gauge" = can't be
+-- told. nil = nothing yet, or a round that isn't watched
+local function last_stretch(round)
+    local plan, w = ff.plan, ff.watch
+    if not mode.super_live or not (plan.super[round + 1] or plan.hidden[round + 1]) then return end
+    local from = plan.lengths[round + 1] - (plan.art[round + 1] and mode.super_margin or mode.ca_margin)
+    if not w or w.round ~= round or w.blind then return from, "gauge" end
+    return from, w.at and w.at >= from - SUPER_LASTS and "super" or nil
 end
 
 -- may the game add another battle frame to this drawn frame, given the state it just reached?
@@ -760,13 +807,22 @@ local function ff_allowed(fight_st, round, timer)
     if fight_st == 2 then return mode.intro == true and timer >= 10 and timer < 245 end
     local len = ff.plan.lengths[round + 1]
     if not len then return false end
+    local from, slow = last_stretch(round)
     if fight_st == 5 or fight_st == 6 then
-        if ff.plan.super[round + 1] or round + 1 >= #ff.plan.lengths then return false end
-        if fight_st == 6 then return ff.credit >= 1 end
+        local last = round + 1 >= #ff.plan.lengths
+        if ff.plan.super[round + 1] or slow then return false end
+        if fight_st == 6 then return not last and ff.credit >= 1 end
         -- fight_st 5 took 124 to 350 frames in our captures: only a part every round has
-        return mode.ko_tail == true and timer >= len + 30 and timer < len + 110
+        return (last and mode.last_ko_tail or not last and mode.ko_tail == true) and timer >= len + 30 and timer < len + 110
     end
-    local stop = len - (ff.plan.super[round + 1] and mode.super_margin or mode.end_margin)
+    local stop = len - (ff.plan.super[round + 1] and not from and mode.super_margin or mode.end_margin)
+    if from and slow and timer >= from then
+        if fight_st == 4 and ff.slowed ~= round then
+            ff.slowed = round
+            table.insert(cap.slowed, { round = round + 1, stage_timer = timer, why = slow })
+        end
+        return false
+    end
     if timer >= stop then return false end
     if fight_st == 4 then return ff.fight_draws >= 10 end     -- let the replay's own flow reach the fight first
     return fight_st == 3 and mode.round_call == true and timer >= 2
@@ -823,6 +879,7 @@ local function read_battle_frame()
     end
     local rec = sample(gBattle, sRound, sGame, prev)
     if rec then queue[#queue + 1] = rec; fresh = true end
+    if rec then watch_super(rec.frame) end
     ff.waiting = fight_st == 6
     ff.go = ff_allowed(fight_st, round, timer)
 end
@@ -865,8 +922,21 @@ local function between_battle_frames()
     end
 end
 
+-- the match is over and its capture saved: the rest up to the result menu may be fast. True while that is so.
+local function after_match_frame()
+    local _, _, sGame = open_battle()
+    if not sGame or sGame.fight_st ~= 7 or after.left <= 0 or not mode.fast_forward or not mode.after_match then after = nil; return false end
+    after.go = true
+    return true
+end
+
 local function battle_frame_hook()
     in_draw = in_draw + 1
+    if after then
+        local ok, yes = pcall(after_match_frame)
+        if ok and yes then return end
+        after = nil
+    end
     if not recording or mode.mode ~= "battle_frame" and source ~= "battle" then ff.go = false; return end
     local t0 = os.clock()
     local ok, err = pcall(read_battle_frame)
@@ -907,6 +977,10 @@ local function install_hooks()
                     ff_stop("a read failed")
                 end
             end, function(retval)
+                if after and after.go and in_draw >= 1 and in_draw < mode.max_per_draw and (sdk.to_int64(retval) & 0xFF) == 0 then
+                    after.go, after.left, after_frames = false, after.left - 1, after_frames + 1
+                    return sdk.to_ptr(1)
+                end
                 if ff.go and in_draw >= 1 and in_draw < mode.max_per_draw and source == "battle" and (sdk.to_int64(retval) & 0xFF) == 0 then
                     ff.go = false      -- one yes per battle frame read: if the reader stops, so does this
                     if ff.waiting then ff.credit = ff.credit - 1 end
@@ -937,7 +1011,9 @@ local function drawn_frame_of_battle_mode()
     if over or fight_st == 7 then
         flush(0)
         over = false
-        match_over()
+        local fast = ff.on and mode.fast_forward and mode.after_match
+        after_frames = 0
+        if match_over() and fast then after = { left = AFTER_MATCH, go = false } end      -- only once the file is written
         return
     end
     if fight_st == 0 then
@@ -970,6 +1046,7 @@ end
 local function write_status()
     local f = (queue[#queue] or last_rec or {}).frame or {}
     json.dump_file(STATUS_FILE, { version = VERSION, time = os.time(), mode = mode.mode, fast_forward = mode.fast_forward, token = mode.token,
+        saved = saved and saved.id, saved_at = saved and saved.at, after_frames = after_frames,
         hooks = hooks or { frame = false, loop = false }, source = source, frames = frames_captured + #queue, round = f.round, stage_timer = f.stage_timer,
         fast_stopped = cap and cap.fast_stopped, read_errors = cap and cap.read_errors, last_error = last_error })
 end
@@ -1007,6 +1084,7 @@ re.on_frame(function()
             if source == "battle" and cap then cap.read_errors = cap.read_errors + 1; cap.first_error = cap.first_error or last_error end
         end
     end
+    if saved and saved.new then saved.new = nil; pcall(write_status) end      -- whoever waits for the file needn't open it
     in_draw = 0
 end)
 

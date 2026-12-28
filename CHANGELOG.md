@@ -2,6 +2,11 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-27 (capture_replay v4.3: more of a replay plays fast)
+- capture_replay.lua v4.3 (T-227): `super_live`, `last_ko_tail` and `after_match` in `capture_mode.json`, all off by default. The game stays fast until a finishing super starts, in the last round's K.O. and on the way to the result menu once the capture is saved. In a test of three replays every shared battle frame matched the earlier captures.
+- `capture_status.json` names the last saved capture (`saved`, `saved_at`).
+- docs/capture-reference.md describes all of them.
+
 ## 2026-12-24 (README thanks)
 - README: thanks to Satorha, Schmiddy, DoYouWannaTaste, Cheez and Exous for their feedback and help testing SHOTOKAN.
 - README: one more thank-you, for technical support and resources.
