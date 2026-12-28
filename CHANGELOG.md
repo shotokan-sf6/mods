@@ -2,6 +2,9 @@
 
 Notable changes to the SHOTOKAN REFramework mods, newest first. Every push adds its changes here.
 
+## 2026-12-27 (capture_replay v4.4: the pause after a round above 60 drawn frames a second)
+- capture_replay.lua v4.4 (T-227): `wait_pace` counts for 60 drawn frames a second and shrinks above that, so the pause keeps its length; `draw_rate` in `info.capture`. docs/capture-reference.md describes both.
+
 ## 2026-12-27 (capture_replay v4.3: more of a replay plays fast)
 - capture_replay.lua v4.3 (T-227): `super_live`, `last_ko_tail` and `after_match` in `capture_mode.json`, all off by default. The game stays fast until a finishing super starts, in the last round's K.O. and on the way to the result menu once the capture is saved. In a test of three replays every shared battle frame matched the earlier captures.
 - `capture_status.json` names the last saved capture (`saved`, `saved_at`).

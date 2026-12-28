@@ -19,6 +19,8 @@
 --
 -- When it was saved (v4.3): capture_status.json gets `saved` (the replay ID) and `saved_at` once the file is written.
 --
+-- Drawn frames a second (v4.4): info.capture.draw_rate, the average over the match (battle-frame mode).
+--
 -- Two ways of reading (v3.8), chosen in reframework/data/capture_mode.json. Same file format.
 --   "regular" (the default, and whenever that file is missing): one read per DRAWN frame, as up to v3.7. Use with OBS.
 --   "battle_frame": one read per BATTLE frame, right after app.BattleFlow.UpdateFrameEnd(), in replays only. With
@@ -29,7 +31,7 @@
 
 -- Character names come from one place: reframework/data/sf6_moves/char_names.json ({"9": "Cammy", ...}), shared with
 -- export_moves.lua and the analyzer. A character missing from it is saved as "char_<id>"; name it in the Move Export window.
-local VERSION = "4.3"
+local VERSION = "4.4"
 local CHARACTERS = {}
 local char_names_count = 0
 local function load_char_names()
@@ -648,7 +650,8 @@ end
 --   round, nor after a round won by a super or Critical Art:
 --   wait_pace       battle frames per drawn frame in the wait after a round (fight_st 6), 1 to 15, fractions allowed. Default 1.
 --                   Most of the wait at 15 made it 372 battle frames long instead of 301 (2026-12-23): the game seems to want
---                   some real time there as well, so an even pace.
+--                   some real time there as well, so an even pace. The pace is meant for 60 drawn frames a second: when the game draws more,
+--                   each one gets a smaller share, never less than its own battle frame, so that the wait doesn't get longer (v4.4)
 --   ko_tail         true = also fast through 80 battle frames of the round's end (fight_st 5). Default false
 --   last_ko_tail    true = the same after the last round, when no super ended it (v4.3). Default false
 --   after_match     true = also fast from the match's end (fight_st 7) to the result menu, once the capture is saved (v4.3). Default false
@@ -662,6 +665,7 @@ local MODE_DEFAULT = { mode = "regular", fast_forward = false, max_per_draw = 15
                        super_live = false, ca_margin = 700, last_ko_tail = false, after_match = false }
 local BAR = 9000            -- a super gauge that loses this much in one battle frame: a super has started (one bar is 10000)
 local SUPER_LASTS = 700     -- battle frames within which a super that has started can still end the round
+local USUAL_RATE, MORE_THAN_USUAL = 60, 66      -- drawn frames a second wait_pace is meant for; from where on the game counts as drawing more
 local AFTER_MATCH = 400     -- battle frames that may be added after the match; what follows waits for the menu
 local mode = {}
 for k, v in pairs(MODE_DEFAULT) do mode[k] = v end
@@ -672,6 +676,7 @@ local over = false          -- the hook saw the match end; on_frame saves
 local fresh = false         -- the queue's last frame was read in the hook since the last drawn frame
 local in_draw = 0           -- battle frames since the last drawn frame
 local ff = { go = false }   -- fast-forward: go = the next battle frame may be added to this drawn frame
+local rate = { n = 0 }      -- drawn frames a second, measured anew every quarter of a second: { t = since, n = drawn frames, now = the last result }
 local after                 -- the capture is saved and the match's end may play fast: { left = battle frames, go = as ff.go }
 local after_frames = 0      -- battle frames added after the last match (capture_status.json; the capture is on the disk by then)
 
@@ -1003,6 +1008,13 @@ local function flush(keep)
     queue = rest
 end
 
+local function measure_rate()
+    local t = os.clock()
+    if not rate.t then rate.t, rate.n = t, 0; return end
+    rate.n = rate.n + 1
+    if t - rate.t >= 0.25 then rate.now = rate.n / (t - rate.t); rate.t, rate.n = t, 0 end
+end
+
 -- battle-frame mode, once per drawn frame: write the queued frames, read what doesn't need every battle frame, save
 local function drawn_frame_of_battle_mode()
     local gBattle, sRound, sGame = open_battle()
@@ -1023,14 +1035,18 @@ local function drawn_frame_of_battle_mode()
     end
     idle_frames = 0
     cap.drawn_frames = cap.drawn_frames + 1
+    ff.since = ff.since or os.clock()
+    if os.clock() > ff.since then cap.draw_rate = math.floor(10 * (cap.drawn_frames - 1) / (os.clock() - ff.since) + 0.5) / 10 end
     if cap.battle_frames == 0 and cap.drawn_frames > 120 then
         clear(); source = "drawn"; last_error = "battle-frame mode: the hook never ran, reading per drawn frame"
         return
     end
     ff.fight_draws = fight_st == 4 and ff.fight_draws + 1 or 0
     -- the wait after a round: this drawn frame's share of extra battle frames (2.5 = 1 and 2 in turn). Never more than one drawn
-    -- frame's worth is kept, so a stutter isn't made up for later.
-    ff.credit = fight_st == 6 and math.min(ff.credit % 1 + mode.wait_pace - 1, 14) or 0
+    -- frame's worth is kept, so a stutter isn't made up for later. Above 60 drawn frames a second the share shrinks with the rate (v4.4).
+    local share = mode.wait_pace
+    if (rate.now or 0) > MORE_THAN_USUAL then share = share * USUAL_RATE / rate.now end
+    ff.credit = fight_st == 6 and math.max(0, math.min(ff.credit % 1 + share - 1, 14)) or 0
     if ff.on and not ff.plan then
         ff.tries = ff.tries + 1
         local ok, plan, why = pcall(read_plan)
@@ -1077,6 +1093,7 @@ end
 re.on_frame(function()
     local ok_m, err_m = pcall(check_mode)
     if not ok_m then last_error = tostring(err_m) end
+    measure_rate()
     if recording then
         local ok, err = pcall(source == "battle" and drawn_frame_of_battle_mode or read_frame)
         if not ok then

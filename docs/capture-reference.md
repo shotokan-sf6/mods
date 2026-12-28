@@ -38,6 +38,8 @@ decoding rules are in the tools repo, `skills/shared-core-review/references/shar
   replay's own input data: `fight_st` 5 starts exactly there. `intro` and `round_call` also speed up those two parts.
   v4.2: `wait_pace` N plays the wait after a round (`fight_st` 6) at N battle frames per drawn frame, `ko_tail` 80 frames of the round's end
   (`fight_st` 5) fast; both off by default, never after the last round or a round won by a super. The wait is 301 battle frames at normal speed and 372 to 432 when it is played faster; nothing reads it.
+  v4.4: `wait_pace` counts for 60 drawn frames a second. When the game draws more (over 66, measured four times a second), each drawn frame gets `wait_pace` * 60 / rate
+  battle frames, never less than one, so the wait doesn't get longer.
   v4.3, all three off by default and switched one by one:
   - `super_live`: before a round that ends on a super the game stays fast until a super starts (a super gauge loses 9000 or more of the 10000 a bar
     has, in one battle frame), then plays at normal speed to the round's end. It looks at the last `super_margin` (600) frames for `finish_type` 6 and
@@ -103,7 +105,7 @@ All through REFramework's `sdk`. `gBattle` is a static type; its fields are read
 | `round_info_changed` | the script | v4.1, only when it happened: the names of the round results (`win_player`, `finish_type`) that changed between the match's start and its end |
 | `player_fields` | type definitions | Older captures only: a one-off list of field names on the player objects, kept for discovery |
 | `note` | | Reminder that `input` is raw bits |
-| `capture` | the script | v4.0: how the capture was made, in every capture (v3.8 and v3.9: battle-frame captures only). `version`, `mode` (`regular` / `battle_frame`), `fast_forward`, `frames`, `top_slot` (highest work slot used), `read_seconds`. Battle-frame captures add the switches (`max_per_draw`, `end_margin`, `super_margin`, `intro`, `round_call`, `short_tail`), `round_lengths` and counters: `battle_frames`, `drawn_frames`, `added_frames`, `missing_frames`, `read_errors`, `fast_stopped` (why fast-forward stopped), `hook_seconds` (time spent reading), `check` (the two readings of each drawn frame's last battle frame compared) v4.3 adds `super_live`, `ca_margin`, `last_ko_tail`, `after_match` and `slowed` (each round whose last stretch played at normal speed: `round`, 1-based, `stage_timer`, `why` = `super` or `gauge`) |
+| `capture` | the script | v4.0: how the capture was made, in every capture (v3.8 and v3.9: battle-frame captures only). `version`, `mode` (`regular` / `battle_frame`), `fast_forward`, `frames`, `top_slot` (highest work slot used), `read_seconds`. Battle-frame captures add the switches (`max_per_draw`, `end_margin`, `super_margin`, `intro`, `round_call`, `short_tail`), `round_lengths` and counters: `battle_frames`, `drawn_frames`, `added_frames`, `missing_frames`, `read_errors`, `fast_stopped` (why fast-forward stopped), `hook_seconds` (time spent reading), `check` (the two readings of each drawn frame's last battle frame compared) v4.3 adds `super_live`, `ca_margin`, `last_ko_tail`, `after_match` and `slowed` (each round whose last stretch played at normal speed: `round`, 1-based, `stage_timer`, `why` = `super` or `gauge`). v4.4 adds `draw_rate` (drawn frames a second over the match) |
 
 ### frames (one per stored frame)
 | Field | Source | Notes |
